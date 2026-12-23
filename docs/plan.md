@@ -36,7 +36,7 @@ for the first push: the GitHub repo and remote exist (the user creates them).
 - A made-up fields config for tests. The real `fields.yaml` replaces it in 02a.
 
 **Doc edits in this PR**
-- AGENTS.md: fill in Commands; add a pointer to `docs/context.md`; Sheet may be
+- AGENTS.md: fill in Commands; Sheet may be
   read only to find a company's row and to verify a write; "uncertain" is
   rule-defined only (failed evidence check, required source missing, ND keyword
   hit, or an Equileap flag trigger).

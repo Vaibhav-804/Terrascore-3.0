@@ -5,6 +5,7 @@ reports, web pages and registries. A fixed pipeline, not an agent.
 **LLMs find and extract facts. Python rules decide the answers.**
 
 Settled decisions: `docs/decisions.md`. Read it before proposing a design change.
+- Background: docs/context.md. Branch scope: docs/plan.md. Current spec: docs/specs/.
 
 ## Commands
 Fill in during the skeleton branch: setup, run one company, test, lint, evals.
@@ -56,3 +57,10 @@ Sheets export and the review page read from Postgres, outside the graph.
 - Never weaken a test or edit the golden set to make a PR pass.
 - Ask before adding a dependency or changing `schemas.py`.
 - Update `docs/decisions.md` in the same PR that changes a decision.
+
+## Reviewing a branch
+- Read docs/context.md, docs/decisions.md and the branch's spec first.
+- Block on: broken hard rules, missing spec items, work outside the
+  spec, weak or missing tests, guessed Equileap rules.
+- Do not block on style that lint already covers.
+- Give the file, line, problem and why it matters. Never edit code.
