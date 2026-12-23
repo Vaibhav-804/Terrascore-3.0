@@ -24,6 +24,9 @@ for the first push: the GitHub repo and remote exist (the user creates them).
 **Scope**
 - Packaging, `config.py`, `llm.py` with a fake model, `schemas.py`.
 - `db.py` and migrations, with `client_id` (a tenant key) on the main tables.
+- `nd_reason` in the answer schema and table. Values: not_found, keyword_hit,
+  uncertain, source_not_checked. Required when the value is ND, empty otherwise.
+  All except not_found must carry a flag.
 - `storage.py` on a local folder.
 - LangGraph flow with stub nodes and a Postgres checkpointer.
 - Lint, pytest, CI workflow, Docker.
@@ -37,7 +40,9 @@ for the first push: the GitHub repo and remote exist (the user creates them).
   read only to find a company's row and to verify a write; "uncertain" is
   rule-defined only (failed evidence check, required source missing, ND keyword
   hit, or an Equileap flag trigger).
-- decisions.md: question batches become Q0-Q4, Q6, Q7, Q8, Q9, Q10-Q17, Q18-Q19
+- decisions.md: record `nd_reason` (values, required-when-ND rule, flag rule) and
+  that the Sheet shows plain ND with the reason at the start of Comment for
+  flagged NDs; evals report false NDs by `nd_reason`. Question batches become Q0-Q4, Q6, Q7, Q8, Q9, Q10-Q17, Q18-Q19
   (Q5 confirmed in 02a); the stack line gains Gemini and Anthropic.
 - CLAUDE.md: progress lines go inside the PR, not after the merge.
 - First `docs/progress.md` lines.
@@ -49,6 +54,8 @@ for the first push: the GitHub repo and remote exist (the user creates them).
 - A test enforces that only `config.py` reads env vars and only `llm.py` calls a
   model provider.
 - A test shows that no model ID has a default value.
+- A test rejects an ND with no `nd_reason`, and an ND with a flaggable reason
+  (keyword_hit, uncertain, source_not_checked) but no flag.
 
 ## 02a-ruleset-config
 **Prerequisite:** in `reference/`: the Equileap template, the March 2025
@@ -83,6 +90,7 @@ and the `ruleset.py` loader.
   gold has a value) and missed ND (we gave a value, gold says ND). Never one
   headline percentage.
 - Scoring the gold data against itself gives 100%.
+- False NDs are also reported by `nd_reason`, with counts.
 - A test copy with planted errors has every error caught.
 - CI tests use made-up data. The real golden set runs locally from `reference/`.
 
@@ -109,6 +117,7 @@ and the `ruleset.py` loader.
 - Locate (Gemini), extract (Claude), verify, decide, flag, save to Postgres, wired
   in `graph.py` by dependency batch.
 - ND keyword check.
+- `nd_reason` set on every ND.
 - Langfuse, and model IDs recorded on every run.
 
 **Done when**
@@ -131,6 +140,8 @@ company matching Equileap's Template tab.
   review columns.
 - A rerun updates the company's row. It never adds a duplicate.
 - The Sheet is read only to find the row and to verify a write.
+- The Sheet always shows plain ND. For flagged NDs, Comment starts with a short
+  reason.
 
 **Done when:** one company's row is written and read back, all 154 fields are in the
 right columns, and nothing is in the others.
