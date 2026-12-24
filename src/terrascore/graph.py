@@ -41,9 +41,13 @@ def build_graph(
     saver_conn = psycopg.connect(
         settings.database_url, autocommit=True, prepare_threshold=0, row_factory=dict_row
     )
-    saver = PostgresSaver(saver_conn)
-    saver.setup()
-    return g.compile(checkpointer=saver)
+    try:
+        saver = PostgresSaver(saver_conn)
+        saver.setup()
+        return g.compile(checkpointer=saver)
+    except Exception:
+        saver_conn.close()
+        raise
 
 
 def close_graph(graph) -> None:

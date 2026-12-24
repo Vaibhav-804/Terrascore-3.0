@@ -66,7 +66,8 @@ def test_every_table_has_client_id_not_null(conn):
 
 def test_migrations_apply_once_and_rerun_as_noop(conn):
     assert db.migrate(conn, MIGRATIONS) == []
-    assert conn.execute("SELECT count(*) AS n FROM schema_migrations").fetchone()["n"] == 1
+    applied = conn.execute("SELECT count(*) AS n FROM schema_migrations").fetchone()["n"]
+    assert applied == len(list(MIGRATIONS.glob("*.sql")))
 
 
 def test_edited_applied_migration_raises(conn, tmp_path):
@@ -82,13 +83,14 @@ def test_edited_applied_migration_raises(conn, tmp_path):
 
 
 def test_failing_migration_leaves_nothing_behind(conn, tmp_path):
-    shutil.copy(MIGRATIONS / "0001_init.sql", tmp_path)
-    (tmp_path / "0002_bad.sql").write_text("CREATE TABLE half (id int); SELECT nope FROM nowhere;")
+    for f in MIGRATIONS.glob("*.sql"):
+        shutil.copy(f, tmp_path)
+    (tmp_path / "9999_bad.sql").write_text("CREATE TABLE half (id int); SELECT nope FROM nowhere;")
     with pytest.raises(psycopg.Error):
         db.migrate(conn, tmp_path)
     assert conn.execute("SELECT to_regclass('half') AS t").fetchone()["t"] is None
     names = [r["filename"] for r in conn.execute("SELECT filename FROM schema_migrations")]
-    assert names == ["0001_init.sql"]
+    assert names == sorted(f.name for f in MIGRATIONS.glob("*.sql"))
 
 
 # --- values
@@ -228,3 +230,53 @@ def test_second_run_of_a_company_is_a_new_run_on_the_same_company(conn):
     r2 = db.create_run(conn, "c1", c, {"locate": "a"}, "v")
     assert r1 != r2
     assert conn.execute("SELECT count(*) AS n FROM companies").fetchone()["n"] == 1
+
+
+def flag_rows(conn):
+    return conn.execute("SELECT id, answer_id, reason FROM flags ORDER BY id").fetchall()
+
+
+def test_rerunning_save_keeps_flag_ids(conn, run_ctx, fields):
+    drafts = [mkans(run_ctx, nd_reason="uncertain", flags=["one", "two"])]
+    db.save_answers(conn, run_ctx["run"], drafts, fields)
+    before = flag_rows(conn)
+    db.save_answers(conn, run_ctx["run"], drafts, fields)
+    assert flag_rows(conn) == before
+
+
+def test_changing_flags_keeps_the_ids_of_the_ones_that_stay(conn, run_ctx, fields):
+    first = mkans(run_ctx, nd_reason="uncertain", flags=["keep", "drop"])
+    db.save_answers(conn, run_ctx["run"], [first], fields)
+    ids = {r["reason"]: r["id"] for r in flag_rows(conn)}
+    db.save_answers(
+        conn, run_ctx["run"], [first.model_copy(update={"flags": ["keep", "new"]})], fields
+    )
+    after = {r["reason"]: r["id"] for r in flag_rows(conn)}
+    assert after["keep"] == ids["keep"]
+    assert set(after) == {"keep", "new"}
+
+
+def test_a_database_error_on_a_later_answer_changes_nothing(conn, run_ctx, fields):
+    fid = db.insert_fact(conn, mkfact(run_ctx))
+    existing = mkans(run_ctx, key="a1_value", nd_reason="uncertain", flags=["old"])
+    db.save_answers(conn, run_ctx["run"], [existing], fields)
+    before = (db.get_answers(conn, run_ctx["run"]), flag_rows(conn))
+    conn.execute(
+        """
+        CREATE FUNCTION boom() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'forced failure'; END;
+        $$ LANGUAGE plpgsql
+        """
+    )
+    conn.execute(
+        "CREATE TRIGGER boom BEFORE INSERT ON answers FOR EACH ROW "
+        "WHEN (NEW.column_key = 'b1_first') EXECUTE FUNCTION boom()"
+    )
+    drafts = [
+        mkans(run_ctx, key="a1_value", value="5", nd_reason=None, fact_ids=[fid], comment="new"),
+        mkans(run_ctx, key="b1_first"),
+    ]
+    with pytest.raises(psycopg.errors.RaiseException, match="forced failure"):
+        db.save_answers(conn, run_ctx["run"], drafts, fields)
+    assert (db.get_answers(conn, run_ctx["run"]), flag_rows(conn)) == before
+    assert conn.execute("SELECT count(*) AS n FROM answer_facts").fetchone()["n"] == 0

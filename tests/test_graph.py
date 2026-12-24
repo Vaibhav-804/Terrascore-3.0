@@ -71,6 +71,10 @@ def test_outbound_non_local_connections_are_blocked():
     import pytest
 
     s = socket.socket()
-    with pytest.raises(RuntimeError, match="blocked"):
-        s.connect(("93.184.216.34", 80))
-    s.close()
+    try:
+        with pytest.raises(RuntimeError, match="blocked"):
+            s.connect(("93.184.216.34", 80))
+        with pytest.raises(RuntimeError, match="blocked"):
+            s.connect_ex(("93.184.216.34", 80))
+    finally:
+        s.close()

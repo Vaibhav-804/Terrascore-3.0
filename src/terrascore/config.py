@@ -21,6 +21,7 @@ class Settings:
     anthropic_api_key: str | None = None
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 _REQUIRED = ("DATABASE_URL", "GEMINI_MODEL", "ANTHROPIC_MODEL", "STORAGE_DIR")
 
 
@@ -78,6 +79,14 @@ def get_test_settings(
         raise ConfigError("TEST_DATABASE_URL is not set")
     if test_url == settings.database_url:
         raise ConfigError("TEST_DATABASE_URL must differ from DATABASE_URL")
-    if not urlparse(test_url).path.lstrip("/").endswith("_test"):
+    parsed = urlparse(test_url)
+    if parsed.scheme not in ("postgresql", "postgres"):
+        raise ConfigError("TEST_DATABASE_URL must be a postgresql:// URL")
+    # A query string can override the host or database name in the URL's path.
+    if parsed.query:
+        raise ConfigError("TEST_DATABASE_URL must not have a query string")
+    if parsed.hostname not in LOCAL_HOSTS:
+        raise ConfigError("the test database must be on this machine")
+    if not parsed.path.lstrip("/").endswith("_test"):
         raise ConfigError("the test database name must end in _test")
     return replace(settings, database_url=test_url)

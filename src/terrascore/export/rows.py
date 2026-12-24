@@ -35,10 +35,18 @@ def answers_to_row(
         block_answers = [
             by_key[f.column_key] for f in fields if f.block == block and f.kind == "value"
         ]
-        facts = [x for a in block_answers for x in facts_by_answer.get(a.id, [])]
+        # Evidence and excerpt come from this one list, so entry N of each is the same fact.
+        # A fact is a duplicate only when source, location and excerpt all match.
+        facts = list(
+            {
+                (x.source_id, x.location, x.excerpt): x
+                for a in block_answers
+                for x in facts_by_answer.get(a.id, [])
+            }.values()
+        )
         cells[block] = {
-            "evidence": "; ".join(dict.fromkeys(f"{x.source_id}: {x.location}" for x in facts)),
-            "excerpt": "; ".join(dict.fromkeys(x.excerpt for x in facts)),
+            "evidence": "; ".join(f"{x.source_id}: {x.location}" for x in facts),
+            "excerpt": "; ".join(x.excerpt for x in facts),
             "comment": "; ".join(a.comment for a in block_answers if a.comment),
         }
 

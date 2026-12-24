@@ -57,3 +57,31 @@ def test_row_builder_rejects_answers_for_non_value_fields(fields):
     every = [ans(k, i) for i, k in enumerate(["a1_value", "b1_first", "b1_second"])]
     with pytest.raises(MissingAnswer):
         answers_to_row(fields, [*every, ans("a1_comment", 9)], {})
+
+
+def test_evidence_and_excerpt_entries_line_up_one_to_one(fields):
+    answers = [ans("a1_value", 1), ans("b1_first", 2), ans("b1_second", 3)]
+    facts = {
+        2: [fact(10, "p. 4", "first"), fact(11, "p. 4", "second")],
+        3: [fact(12, "p. 9", "first")],
+    }
+    row = answers_to_row(fields, answers, facts)
+    evidence = row["b1_evidence"].split("; ")
+    excerpts = row["b1_excerpt"].split("; ")
+    assert list(zip(evidence, excerpts, strict=True)) == [
+        ("1: p. 4", "first"),
+        ("1: p. 4", "second"),
+        ("1: p. 9", "first"),
+    ]
+
+
+def test_only_a_fact_matching_in_source_location_and_excerpt_is_dropped(fields):
+    answers = [ans("a1_value", 1), ans("b1_first", 2), ans("b1_second", 3)]
+    twin = fact(10, "p. 4", "same")
+    facts = {
+        2: [twin, fact(11, "p. 4", "same", src=2)],
+        3: [fact(12, "p. 4", "same"), fact(13, "p. 5", "same")],
+    }
+    row = answers_to_row(fields, answers, facts)
+    assert row["b1_evidence"] == "1: p. 4; 2: p. 4; 1: p. 5"
+    assert row["b1_excerpt"] == "same; same; same"

@@ -178,6 +178,22 @@ def save_answers(
     """Upsert answers on (run_id, column_key), keeping ids. All or nothing."""
     client_id, answers = _validate_answers(conn, run_id, answers, fields)
     with conn.transaction():
+        existing = {
+            r["column_key"]: r["id"]
+            for r in conn.execute(
+                "SELECT id, column_key FROM answers WHERE run_id = %s AND column_key = ANY(%s)",
+                (run_id, [a.column_key for a in answers]),
+            )
+        }
+        # Drop links the new draft no longer wants before the value changes, so an answer
+        # turning into a real value never still holds a link to an unverified fact.
+        for a in answers:
+            if a.column_key in existing:
+                conn.execute(
+                    "DELETE FROM answer_facts "
+                    "WHERE answer_id = %s AND fact_id <> ALL(%s::bigint[])",
+                    (existing[a.column_key], list(a.fact_ids)),
+                )
         for a in answers:
             answer_id = conn.execute(
                 """
@@ -199,16 +215,21 @@ def save_answers(
                     a.nd_reason.value if a.nd_reason else None,
                 ),
             ).fetchone()["id"]
-            conn.execute("DELETE FROM flags WHERE answer_id = %s", (answer_id,))
-            conn.execute("DELETE FROM answer_facts WHERE answer_id = %s", (answer_id,))
+            # Diff flags and links instead of replacing them, so unchanged rows keep their ids.
+            conn.execute(
+                "DELETE FROM flags WHERE answer_id = %s AND reason <> ALL(%s::text[])",
+                (answer_id, list(a.flags)),
+            )
             for reason in dict.fromkeys(a.flags):
                 conn.execute(
-                    "INSERT INTO flags (client_id, answer_id, reason) VALUES (%s, %s, %s)",
+                    "INSERT INTO flags (client_id, answer_id, reason) VALUES (%s, %s, %s) "
+                    "ON CONFLICT (answer_id, reason) DO NOTHING",
                     (client_id, answer_id, reason),
                 )
             for fact_id in dict.fromkeys(a.fact_ids):
                 conn.execute(
-                    "INSERT INTO answer_facts (client_id, answer_id, fact_id) VALUES (%s, %s, %s)",
+                    "INSERT INTO answer_facts (client_id, answer_id, fact_id) VALUES (%s, %s, %s) "
+                    "ON CONFLICT (answer_id, fact_id) DO NOTHING",
                     (client_id, answer_id, fact_id),
                 )
 

@@ -5,7 +5,7 @@ import psycopg
 import pytest
 
 from terrascore import db
-from terrascore.config import Settings, get_test_settings
+from terrascore.config import LOCAL_HOSTS, Settings, get_test_settings
 from terrascore.export.rows import load_fields
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,14 +17,39 @@ _LOCAL = {"127.0.0.1", "::1", "localhost", "0.0.0.0"}
 @pytest.fixture(autouse=True)
 def block_outbound_network(monkeypatch):
     real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
 
-    def guarded(self, address):
-        host = address[0] if isinstance(address, tuple) else None
-        if isinstance(address, tuple) and host not in _LOCAL:
+    def check(address):
+        if isinstance(address, tuple) and address[0] not in _LOCAL:
             raise RuntimeError(f"outbound connection blocked in tests: {address!r}")
+
+    def connect(self, address):
+        check(address)
         return real_connect(self, address)
 
-    monkeypatch.setattr(socket.socket, "connect", guarded)
+    def connect_ex(self, address):
+        check(address)
+        return real_connect_ex(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+
+
+def assert_safe_test_database(conn: psycopg.Connection) -> None:
+    """Refuse to touch a connection that is not a local database named *_test."""
+    name = conn.execute("SELECT current_database() AS d").fetchone()["d"]
+    if not name.endswith("_test"):
+        raise RuntimeError(f"refusing to reset {name!r}: not a *_test database")
+    host = conn.info.host
+    if host not in LOCAL_HOSTS and not host.startswith("/"):
+        raise RuntimeError(f"refusing to reset a database on {host!r}")
+
+
+def reset_test_database(conn: psycopg.Connection) -> None:
+    assert_safe_test_database(conn)
+    conn.execute("DROP SCHEMA public CASCADE")
+    conn.execute("CREATE SCHEMA public")
+    db.migrate(conn, MIGRATIONS)
 
 
 @pytest.fixture(scope="session")
@@ -44,9 +69,7 @@ def fields():
 def conn(settings):
     """A migrated, empty test database."""
     c = db.connect(settings.database_url)
-    c.execute("DROP SCHEMA public CASCADE")
-    c.execute("CREATE SCHEMA public")
-    db.migrate(c, MIGRATIONS)
+    reset_test_database(c)
     yield c
     c.close()
 

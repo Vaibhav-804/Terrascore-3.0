@@ -8,6 +8,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `.env.example`: working local values, no secrets: `DATABASE_URL`, `TEST_DATABASE_URL`, `GEMINI_MODEL=fake-locate`, `ANTHROPIC_MODEL=fake-extract`, `STORAGE_DIR=./data/sources`. `cp .env.example .env` is the only setup step. `config.py` reads the `.env` file itself, with no dotenv dependency.
 - `src/terrascore/`: `config.py`, `llm.py`, `schemas.py`, `db.py`, `storage.py`, `graph.py`, `nodes/` (one stub per step), `export/rows.py`, `__main__.py`.
 - `migrations/0001_init.sql`; `tests/` with `fixtures/fields.yaml`, about 8 made-up fields in 2 blocks, each block with value, evidence, excerpt and comment fields. The real config replaces it in 02a.
+- `.claude/agents/builder.md` is approved in this branch.
 - Dependencies (approved by approving this spec): langgraph, langgraph-checkpoint-postgres, psycopg[binary], pydantic, pyyaml; dev: pytest, ruff.
 
 ## Schemas (`schemas.py`, Pydantic)
@@ -18,7 +19,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `RunState` (TypedDict): client_id, run_id, company_id, completed (step names), drafts (list of `Answer`, small values only). No document text.
 
 ## Tables (`0001_init.sql`)
-`client_id` is NOT NULL on every table except `schema_migrations`.
+`client_id` is NOT NULL on every table except `schema_migrations`. LangGraph's checkpoint tables have no client_id: they are reached only through a run, which has one.
 - `companies`: name, ric (stock ticker code), country; unique (client_id, ric).
 - `runs`: company_id, status (queued, running, succeeded, failed), research_date, model_ids (jsonb), ruleset_version (sha256 of the fields file until 02a gives a version).
 - `sources`: company_id, origin (URL or path), sha256, stored_path, content_type, fetched_at; unique (company_id, origin, sha256).

@@ -47,3 +47,16 @@ def test_test_database_not_named_test_refuses():
     env = {**BASE, "TEST_DATABASE_URL": "postgresql://u:p@localhost/other"}
     with pytest.raises(ConfigError, match="_test"):
         get_test_settings(env_file=None, environ=env)
+
+
+def test_test_database_url_with_a_query_string_refuses():
+    env = {**BASE, "TEST_DATABASE_URL": BASE["TEST_DATABASE_URL"] + "?dbname=terrascore"}
+    with pytest.raises(ConfigError, match="query"):
+        get_test_settings(env_file=None, environ=env)
+
+
+@pytest.mark.parametrize("host", ["db.example.com", "10.0.0.5", ""])
+def test_test_database_on_a_non_local_host_refuses(host):
+    env = {**BASE, "TEST_DATABASE_URL": f"postgresql://u:p@{host}/terrascore_test"}
+    with pytest.raises(ConfigError, match="this machine"):
+        get_test_settings(env_file=None, environ=env)
