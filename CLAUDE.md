@@ -8,7 +8,7 @@
 - After the build: tests pass > commit > /codex:review --base main >
   fix > re-review. After 3 failed rounds, stop and ask me.
 - Push, open a PR and merge only after I approve and CI is green.
-- After each merge, add 3 lines to docs/progress.md: what exists,
+- Each PR adds 3 lines to docs/progress.md inside the PR: what exists,
   what to call, gotchas.
 
 ## If you are a builder subagent
