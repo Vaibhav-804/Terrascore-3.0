@@ -144,6 +144,8 @@ company matching Equileap's Template tab.
 - The Sheet is read only to find the row and to verify a write.
 - The Sheet always shows plain ND. For flagged NDs, Comment starts with a short
   reason.
+- Evidence and excerpt entries need a separator that cannot appear inside an
+  excerpt.
 
 **Done when:** one company's row is written and read back, all 154 fields are in the
 right columns, and nothing is in the others.

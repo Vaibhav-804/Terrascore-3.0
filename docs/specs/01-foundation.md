@@ -7,7 +7,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `pyproject.toml`, `uv.lock`, `.python-version` (3.13), `Dockerfile` (python:3.13-slim, uv), `docker-compose.yml` (Postgres 17 with `terrascore` and `terrascore_test`; `docker/initdb/01-test-db.sql` creates `terrascore_test`), `.github/workflows/ci.yml` (Postgres service, `uv sync --frozen`, ruff check, ruff format --check, pytest, docker build). `.gitignore` gains `data/`.
 - `.env.example`: working local values, no secrets: `DATABASE_URL`, `TEST_DATABASE_URL`, `GEMINI_MODEL=fake-locate`, `ANTHROPIC_MODEL=fake-extract`, `STORAGE_DIR=./data/sources`. `cp .env.example .env` is the only setup step. `config.py` reads the `.env` file itself, with no dotenv dependency.
 - `src/terrascore/`: `config.py`, `llm.py`, `schemas.py`, `db.py`, `storage.py`, `graph.py`, `nodes/` (one stub per step), `export/rows.py`, `__main__.py`.
-- `migrations/0001_init.sql`; `tests/` with `fixtures/fields.yaml`, about 8 made-up fields in 2 blocks, each block with value, evidence, excerpt and comment fields. The real config replaces it in 02a.
+- `migrations/0001_init.sql`, `migrations/0002_ownership_and_verification.sql`; `tests/` with `fixtures/fields.yaml`, about 8 made-up fields in 2 blocks, each block with value, evidence, excerpt and comment fields. The real config replaces it in 02a.
 - `.claude/agents/builder.md` is approved in this branch.
 - Dependencies (approved by approving this spec): langgraph, langgraph-checkpoint-postgres, psycopg[binary], pydantic, pyyaml; dev: pytest, ruff.
 
@@ -18,7 +18,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `Answer`: id, client_id, run_id, column_key, value (str, never None), comment, rule_trace (non-empty), nd_reason, flags (list of str), fact_ids (list of int). The validator rejects: ND with no reason; a reason on a non-ND value; any reason except not_found with no flag. An empty string is allowed, for a field left blank on purpose, and needs its rule_trace.
 - `RunState` (TypedDict): client_id, run_id, company_id, completed (step names), drafts (list of `Answer`, small values only). No document text.
 
-## Tables (`0001_init.sql`)
+## Tables (`0001_init.sql`, `0002_ownership_and_verification.sql`)
 `client_id` is NOT NULL on every table except `schema_migrations`. LangGraph's checkpoint tables have no client_id: they are reached only through a run, which has one.
 - `companies`: name, ric (stock ticker code), country; unique (client_id, ric).
 - `runs`: company_id, status (queued, running, succeeded, failed), research_date, model_ids (jsonb), ruleset_version (sha256 of the fields file until 02a gives a version).
@@ -27,6 +27,13 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `answers`: unique (run_id, column_key); value TEXT NOT NULL, comment, rule_trace, nd_reason. CHECK `(value = 'ND') = (nd_reason IS NOT NULL)`: without NOT NULL a NULL value would pass this check.
 - `answer_facts` (answer_id, fact_id): a trigger rejects a link from a non-ND answer to an unverified fact. An ND answer may link rejected facts.
 - `flags`: answer_id, reason. `schema_migrations`: filename, sha256, applied_at.
+
+Rules added by `0002_ownership_and_verification.sql`, all enforced by the database (0001 is not edited):
+- Client: a run and a source have their company's client; a fact has its run's and its source's; an answer has its run's; a flag has its answer's; a fact link has its answer's and its fact's. Composite foreign keys on (id, client_id) enforce this, and stop a parent's client changing under its children.
+- Company: a fact's source belongs to the same company as its run.
+- Run: a fact link joins an answer and a fact of the same run.
+- Moves: a run or source cannot change company once it has facts. An answer or fact cannot change run while linked.
+- Verification: a non-ND answer cannot link an unverified fact. This is checked when a link is added or changed, when an answer's value changes and when a fact is unverified.
 
 ## Functions
 - `config.py`: `get_settings(env_file=Path(".env"), environ=None) -> Settings` (frozen dataclass; the optional arguments let tests avoid the real environment). Required: DATABASE_URL, GEMINI_MODEL, ANTHROPIC_MODEL, STORAGE_DIR. No model-ID default; a missing one raises `ConfigError` at startup. API keys optional until a real model is used. `get_test_settings()` reads TEST_DATABASE_URL.
@@ -37,6 +44,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `graph.py`: `build_graph(settings, conn, model, fields) -> CompiledGraph`, fixed order acquire, parse, locate, extract, verify, decide, flag, save. `decide` drafts answers into state; `flag` may change `nd_reason` and add flags; `save` calls `save_answers`. The Postgres checkpointer opens its own connection from the settings, thread id = run_id. `close_graph(graph)` closes that connection; callers must call it when done. Stub `decide` drafts one ND/not_found answer per value field.
 - `export/rows.py`: `load_fields(path) -> list[FieldSpec]` reads a fields YAML; `answers_to_row(fields, answers, facts_by_answer) -> dict[str, str]` in config order. A value field takes its answer's value and raises if it has none. The block's evidence, excerpt and comment cells are filled from the block's answers and their linked facts (the evidence cell is `source_id: location` for now, because `Fact` carries no source origin; excerpt text and comment text follow; all joined with `; `. 06 sets the real format and the Comment-reason prefix for flagged NDs).
 - `__main__.py`: `uv run python -m terrascore run --company NAME --ric RIC --country CC --fields PATH [--client-id ID]` (client id defaults to "default") prints the row as JSON. It uses `FakeModel`; the model IDs are recorded on the run.
+- `__main__.py`: `run_company(settings, conn, *, client_id, company, ric, country, fields_path) -> dict[str, str]` does the run behind that command: gets or creates the company, creates the run, marks it running, runs the graph, marks it succeeded and returns the row. If `build_graph`, the checkpointer or the graph fails, the run is marked failed and the error is re-raised. The checkpointer connection is closed either way.
 
 ## Tests (offline, behaviour names)
 - Config: missing model ID raises; no model-ID default; a test database equal to the dev one, or not named `*_test`, refuses to run.
@@ -67,4 +75,5 @@ Real model calls, `fields.yaml` or any Equileap rule, `rules/`, parsing PDFs, fe
 - `config.py` parses `.env` itself, so there is no dotenv dependency.
 - `save_answers` upserts and keeps answer ids, so later review decisions can point at them.
 - The non-ND-needs-verified-facts rule lives in a database trigger as well as in `save_answers`.
+- The triggers do not lock rows, so two transactions running at once (one linking a fact, one unverifying it) could both commit. This race is accepted because one job works on a company at a time.
 - The checkpointer's own connection and the `.env.example` run are covered by the end-to-end run and the done-when, not by separate tests.
