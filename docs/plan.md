@@ -195,5 +195,6 @@ access control for the review page. Hosting and GCP details stay open until the
 **Done when**
 - One company runs through the queue locally.
 - A failed job is visible and never retried silently.
+- A second job for the same company cannot run while one is active, with a test.
 - The deployed image runs one company.
 - The review page is reachable only by authorised users.

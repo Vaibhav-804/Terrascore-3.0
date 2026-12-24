@@ -280,3 +280,20 @@ def test_a_database_error_on_a_later_answer_changes_nothing(conn, run_ctx, field
         db.save_answers(conn, run_ctx["run"], drafts, fields)
     assert (db.get_answers(conn, run_ctx["run"]), flag_rows(conn)) == before
     assert conn.execute("SELECT count(*) AS n FROM answer_facts").fetchone()["n"] == 0
+
+
+def test_insert_source_for_a_row_owned_by_another_client_raises_and_keeps_the_path(conn):
+    company = db.get_or_create_company(conn, "a", "Acme", "ACME.X", "GB")
+    sid = db.insert_source(conn, "a", company, "http://x/r.pdf", "cd" * 32, "orig/path", "pdf")
+    with pytest.raises(db.SourceOwnerMismatch):
+        db.insert_source(conn, "b", company, "http://x/r.pdf", "cd" * 32, "other/path", "pdf")
+    row = conn.execute(
+        "SELECT client_id, stored_path FROM sources WHERE id = %s", (sid,)
+    ).fetchone()
+    assert row == {"client_id": "a", "stored_path": "orig/path"}
+
+
+def test_insert_source_twice_for_the_same_client_returns_the_same_row(conn):
+    company = db.get_or_create_company(conn, "a", "Acme", "ACME.X", "GB")
+    args = ("a", company, "http://x/r.pdf", "cd" * 32, "orig/path", "pdf")
+    assert db.insert_source(conn, *args) == db.insert_source(conn, *args)

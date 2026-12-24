@@ -60,3 +60,34 @@ def test_test_database_on_a_non_local_host_refuses(host):
     env = {**BASE, "TEST_DATABASE_URL": f"postgresql://u:p@{host}/terrascore_test"}
     with pytest.raises(ConfigError, match="this machine"):
         get_test_settings(env_file=None, environ=env)
+
+
+@pytest.mark.parametrize(
+    "dev_url",
+    [
+        "postgresql://u:p@localhost/terrascore_test",
+        # libpq lets the query string override the path, so judge the name it will use.
+        "postgresql://u:p@localhost/terrascore?dbname=other_test",
+        "postgresql://u:p@localhost/?dbname=other_test",
+    ],
+)
+def test_development_database_named_test_refuses(dev_url):
+    env = {
+        **BASE,
+        "DATABASE_URL": dev_url,
+        "TEST_DATABASE_URL": "postgresql://u:p@localhost/x_test",
+    }
+    with pytest.raises(ConfigError, match="development database"):
+        get_test_settings(env_file=None, environ=env)
+
+
+def test_development_database_with_no_name_uses_the_user_name_libpq_would():
+    env = {**BASE, "DATABASE_URL": "postgresql://app_test:p@localhost/"}
+    with pytest.raises(ConfigError, match="development database"):
+        get_test_settings(env_file=None, environ=env)
+
+
+def test_development_database_url_that_is_not_a_connection_string_refuses():
+    env = {**BASE, "DATABASE_URL": "this is not a connection string"}
+    with pytest.raises(ConfigError, match="DATABASE_URL"):
+        get_test_settings(env_file=None, environ=env)
