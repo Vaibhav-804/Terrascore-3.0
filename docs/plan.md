@@ -105,6 +105,8 @@ and the `ruleset.py` loader.
 - This PR adds the Firecrawl dependency, so it also updates the stack line in
   decisions.md.
 - The pipeline never receives gold answers, pages or excerpts.
+- A migration adds source type, report year, failed fetches and which sources a
+  run used (01 has no columns for these).
 
 **Done when**
 - The same input twice gives the same hashes; a changed page is a new snapshot.
