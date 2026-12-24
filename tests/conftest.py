@@ -1,11 +1,15 @@
+import contextlib
+import ipaddress
 import socket
+import uuid
 from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from terrascore import db
-from terrascore.config import LOCAL_HOSTS, Settings, get_test_settings
+from terrascore.config import Settings, get_test_settings
 from terrascore.export.rows import load_fields
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,13 +40,41 @@ def block_outbound_network(monkeypatch):
 
 
 def assert_safe_test_database(conn: psycopg.Connection) -> None:
-    """Refuse to touch a connection that is not a local database named *_test."""
+    """Refuse a connection that is not a *_test database on a loopback address.
+
+    Asks the live connection, not the URL: PGHOSTADDR can point libpq at another server while
+    `info.host` still says localhost.
+    """
     name = conn.execute("SELECT current_database() AS d").fetchone()["d"]
     if not name.endswith("_test"):
         raise RuntimeError(f"refusing to reset {name!r}: not a *_test database")
-    host = conn.info.host
-    if host not in LOCAL_HOSTS and not host.startswith("/"):
-        raise RuntimeError(f"refusing to reset a database on {host!r}")
+    addr = conn.info.hostaddr
+    try:
+        loopback = ipaddress.ip_address(addr).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise RuntimeError(f"refusing to reset a database at {addr!r}: not a loopback address")
+
+
+@contextlib.contextmanager
+def scratch_database(conn: psycopg.Connection, name: str | None = None):
+    """Create a uniquely named database, yield its URL, and drop only what this call created."""
+    assert_safe_test_database(conn)
+    name = name or f"terrascore_scratch_{uuid.uuid4().hex[:12]}"
+    ident = sql.Identifier(name)
+    # If this fails the database was not ours, so nothing below runs and nothing is dropped.
+    conn.execute(sql.SQL("CREATE DATABASE {}").format(ident))
+    try:
+        yield _url_for(conn, name)
+    finally:
+        conn.execute(sql.SQL("DROP DATABASE {}").format(ident))
+
+
+def _url_for(conn: psycopg.Connection, name: str) -> str:
+    i = conn.info
+    host = f"[{i.host}]" if ":" in i.host else i.host
+    return f"postgresql://{i.user}:{i.password}@{host}:{i.port}/{name}"
 
 
 def reset_test_database(conn: psycopg.Connection) -> None:

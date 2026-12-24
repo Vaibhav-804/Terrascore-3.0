@@ -55,7 +55,7 @@ def test_test_database_url_with_a_query_string_refuses():
         get_test_settings(env_file=None, environ=env)
 
 
-@pytest.mark.parametrize("host", ["db.example.com", "10.0.0.5", ""])
+@pytest.mark.parametrize("host", ["db.example.com", "10.0.0.5"])
 def test_test_database_on_a_non_local_host_refuses(host):
     env = {**BASE, "TEST_DATABASE_URL": f"postgresql://u:p@{host}/terrascore_test"}
     with pytest.raises(ConfigError, match="this machine"):
@@ -81,10 +81,31 @@ def test_development_database_named_test_refuses(dev_url):
         get_test_settings(env_file=None, environ=env)
 
 
-def test_development_database_with_no_name_uses_the_user_name_libpq_would():
-    env = {**BASE, "DATABASE_URL": "postgresql://app_test:p@localhost/"}
-    with pytest.raises(ConfigError, match="development database"):
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://u:p@/terrascore",  # no host
+        "postgresql://u:p@localhost",  # no database
+        "postgresql://u:p@localhost/",  # no database
+        "postgresql://app_test:p@localhost/",  # libpq would use the user name: refuse, not guess
+    ],
+)
+@pytest.mark.parametrize("which", ["DATABASE_URL", "TEST_DATABASE_URL"])
+def test_a_database_url_without_a_host_or_database_name_refuses(which, url, monkeypatch):
+    if which == "TEST_DATABASE_URL":
+        url = url.replace("terrascore", "terrascore_test")
+    env = {**BASE, which: url}
+    # A PGDATABASE in the environment must not fill the gap either.
+    env["PGDATABASE"] = "terrascore"
+    with pytest.raises(ConfigError, match=f"{which} must state"):
         get_test_settings(env_file=None, environ=env)
+
+
+def test_test_database_url_must_be_a_postgresql_url():
+    for url in ["mysql://u:p@localhost/x_test", "host=localhost dbname=x_test"]:
+        env = {**BASE, "TEST_DATABASE_URL": url}
+        with pytest.raises(ConfigError, match="TEST_DATABASE_URL"):
+            get_test_settings(env_file=None, environ=env)
 
 
 def test_development_database_url_that_is_not_a_connection_string_refuses():

@@ -65,19 +65,15 @@ def _build(values: Mapping[str, str]) -> Settings:
     )
 
 
-def _database_name(url: str, values: Mapping[str, str]) -> str:
+def _stated(url: str, name: str) -> dict[str, str]:
+    """Parse a database URL and require it to say its host and database, never to default them."""
     try:
         parts = conninfo_to_dict(url)
     except ProgrammingError as e:
-        raise ConfigError(f"DATABASE_URL is not a valid connection string: {e}") from e
-    # libpq falls back to PGDATABASE, then to the user name, when the URL names no database.
-    return (
-        parts.get("dbname")
-        or values.get("PGDATABASE")
-        or parts.get("user")
-        or values.get("PGUSER")
-        or ""
-    )
+        raise ConfigError(f"{name} is not a valid connection string: {e}") from e
+    if not parts.get("host") or not parts.get("dbname"):
+        raise ConfigError(f"{name} must state both the host and the database name")
+    return parts
 
 
 def get_settings(
@@ -92,9 +88,7 @@ def get_test_settings(
     """Settings pointing at the test database; refuses anything that could be the dev one."""
     values = _load(env_file, environ)
     settings = _build(values)
-    # Judge the name libpq will actually use (query overrides, user-name default), so a dev URL
-    # such as `.../app?dbname=app_test` cannot pass for a development database.
-    dev_name = _database_name(settings.database_url, values)
+    dev_name = _stated(settings.database_url, "DATABASE_URL")["dbname"]
     if dev_name.endswith("_test"):
         raise ConfigError(
             f"DATABASE_URL names {dev_name!r}: a development database must not end in _test"
@@ -104,6 +98,7 @@ def get_test_settings(
         raise ConfigError("TEST_DATABASE_URL is not set")
     if test_url == settings.database_url:
         raise ConfigError("TEST_DATABASE_URL must differ from DATABASE_URL")
+    _stated(test_url, "TEST_DATABASE_URL")
     parsed = urlparse(test_url)
     if parsed.scheme not in ("postgresql", "postgres"):
         raise ConfigError("TEST_DATABASE_URL must be a postgresql:// URL")
