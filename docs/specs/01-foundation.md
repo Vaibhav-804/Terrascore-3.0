@@ -18,7 +18,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - `RunState` (TypedDict): client_id, run_id, company_id, completed (step names), drafts (list of `Answer`, small values only). No document text.
 
 ## Tables (`0001_init.sql`)
-`client_id` is NOT NULL on every table.
+`client_id` is NOT NULL on every table except `schema_migrations`.
 - `companies`: name, ric (stock ticker code), country; unique (client_id, ric).
 - `runs`: company_id, status (queued, running, succeeded, failed), research_date, model_ids (jsonb), ruleset_version (sha256 of the fields file until 02a gives a version).
 - `sources`: company_id, origin (URL or path), sha256, stored_path, content_type, fetched_at; unique (company_id, origin, sha256).
@@ -47,7 +47,7 @@ A runnable skeleton: config, fake model, schemas, Postgres tables, local source 
 - Verification: a rejected fact is stored with its reason; unverified with no reason rejected; a non-ND answer linking an unverified fact is rejected; an ND answer may link it.
 - Save: `flag` changing `nd_reason` and adding flags reaches the database; one invalid draft means nothing is written; rerunning `save` leaves the same rows and ids with no duplicates.
 - Companies: the same ric twice reuses the row; the same ric under another client is a separate row; a second run of the same company creates a new run on the same company.
-- Database: every table has client_id NOT NULL; migrations apply once and rerun as a no-op; an edited applied file raises; a failing file leaves nothing behind.
+- Database: every table except `schema_migrations` has client_id NOT NULL; migrations apply once and rerun as a no-op; an edited applied file raises; a failing file leaves nothing behind.
 - Storage: same bytes give the same path; different bytes differ; path sits under the client folder.
 - LLM: scripted output parses; unscripted prompt raises; invalid output raises.
 - Graph and end to end: nodes run in the fixed order; state holds only IDs and small values; a checkpoint exists after the run; one fake company yields a row with every key in config order; outbound non-local connections are blocked in tests.
