@@ -108,27 +108,22 @@ def insert_source(
     stored_path: str,
     content_type: str,
 ) -> int:
+    # The WHERE keeps another client's row untouched: it returns nothing, and we raise.
     row = conn.execute(
         """
         INSERT INTO sources (client_id, company_id, origin, sha256, stored_path, content_type)
         VALUES (%s, %s, %s, %s, %s, %s)
-        ON CONFLICT (company_id, origin, sha256) DO NOTHING
+        ON CONFLICT (company_id, origin, sha256) DO UPDATE SET stored_path = EXCLUDED.stored_path
+        WHERE sources.client_id = EXCLUDED.client_id
         RETURNING id
         """,
         (client_id, company_id, origin, sha256, stored_path, content_type),
     ).fetchone()
-    if row is not None:
-        return row["id"]
-    # The source is already stored. Leave it as it is, but never hand one client's row to another.
-    existing = conn.execute(
-        "SELECT id, client_id FROM sources WHERE company_id = %s AND origin = %s AND sha256 = %s",
-        (company_id, origin, sha256),
-    ).fetchone()
-    if existing["client_id"] != client_id:
+    if row is None:
         raise SourceOwnerMismatch(
-            f"source {existing['id']} already exists under another client_id than {client_id!r}"
+            f"source already exists under another client_id than {client_id!r}"
         )
-    return existing["id"]
+    return row["id"]
 
 
 def insert_fact(conn: psycopg.Connection, fact: Fact) -> int:

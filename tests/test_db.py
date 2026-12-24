@@ -293,7 +293,11 @@ def test_insert_source_for_a_row_owned_by_another_client_raises_and_keeps_the_pa
     assert row == {"client_id": "a", "stored_path": "orig/path"}
 
 
-def test_insert_source_twice_for_the_same_client_returns_the_same_row(conn):
+def test_insert_source_again_for_the_same_client_updates_the_path_and_returns_the_row(conn):
     company = db.get_or_create_company(conn, "a", "Acme", "ACME.X", "GB")
-    args = ("a", company, "http://x/r.pdf", "cd" * 32, "orig/path", "pdf")
-    assert db.insert_source(conn, *args) == db.insert_source(conn, *args)
+    first = db.insert_source(conn, "a", company, "http://x/r.pdf", "cd" * 32, "old/path", "pdf")
+    again = db.insert_source(conn, "a", company, "http://x/r.pdf", "cd" * 32, "new/path", "pdf")
+    assert again == first
+    row = conn.execute("SELECT stored_path FROM sources WHERE id = %s", (first,)).fetchone()
+    assert row["stored_path"] == "new/path"
+    assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == 1

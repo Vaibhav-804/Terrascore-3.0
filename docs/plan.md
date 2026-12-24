@@ -107,6 +107,8 @@ and the `ruleset.py` loader.
 - The pipeline never receives gold answers, pages or excerpts.
 - A migration adds source type, report year, failed fetches and which sources a
   run used (01 has no columns for these).
+- Store source paths relative to the storage root, so storage can move without
+  breaking old rows.
 
 **Done when**
 - The same input twice gives the same hashes; a changed page is a new snapshot.
