@@ -1,4 +1,9 @@
 reference/
 .env
 .venv/
+.uvtool/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+data/
+*.egg-info/

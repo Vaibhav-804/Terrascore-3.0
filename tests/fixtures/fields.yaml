@@ -1,0 +1,11 @@
+# Made-up fields for tests. The real config replaces this in 02a.
+fields:
+  - {column_key: a1_value, label: A1 Value, block: A1, kind: value}
+  - {column_key: a1_evidence, label: A1 Evidence, block: A1, kind: evidence}
+  - {column_key: a1_excerpt, label: A1 Excerpt, block: A1, kind: excerpt}
+  - {column_key: a1_comment, label: A1 Comment, block: A1, kind: comment}
+  - {column_key: b1_first, label: B1 First, block: B1, kind: value}
+  - {column_key: b1_second, label: B1 Second, block: B1, kind: value}
+  - {column_key: b1_evidence, label: B1 Evidence, block: B1, kind: evidence}
+  - {column_key: b1_excerpt, label: B1 Excerpt, block: B1, kind: excerpt}
+  - {column_key: b1_comment, label: B1 Comment, block: B1, kind: comment}

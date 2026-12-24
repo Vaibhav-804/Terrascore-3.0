@@ -105,6 +105,10 @@ and the `ruleset.py` loader.
 - This PR adds the Firecrawl dependency, so it also updates the stack line in
   decisions.md.
 - The pipeline never receives gold answers, pages or excerpts.
+- A migration adds source type, report year, failed fetches and which sources a
+  run used (01 has no columns for these).
+- Store source paths relative to the storage root, so storage can move without
+  breaking old rows.
 
 **Done when**
 - The same input twice gives the same hashes; a changed page is a new snapshot.
@@ -142,6 +146,8 @@ company matching Equileap's Template tab.
 - The Sheet is read only to find the row and to verify a write.
 - The Sheet always shows plain ND. For flagged NDs, Comment starts with a short
   reason.
+- Evidence and excerpt entries need a separator that cannot appear inside an
+  excerpt.
 
 **Done when:** one company's row is written and read back, all 154 fields are in the
 right columns, and nothing is in the others.
@@ -191,5 +197,6 @@ access control for the review page. Hosting and GCP details stay open until the
 **Done when**
 - One company runs through the queue locally.
 - A failed job is visible and never retried silently.
+- A second job for the same company cannot run while one is active, with a test.
 - The deployed image runs one company.
 - The review page is reachable only by authorised users.
